@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>FMLaaS — Federated Machine Learning as a Service</title>
+  <meta name="description" content="Cloud-native Federated Machine Learning as a Service platform with differential privacy, model versioning, and MLOps lifecycle management."/>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+</head>
+<body>
+
+<div id="toast-container"></div>
+
+<div class="layout">
+
+  <!-- ══════════════════════ SIDEBAR ════════════════════════ -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🔗</div>
+      <div class="logo-text">FMLaaS</div>
+      <div class="logo-sub">FEDERATED ML PLATFORM</div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Platform</div>
+      <div class="nav-item active" data-page="dashboard">
+        <span class="icon">📊</span>
+        <span>Dashboard</span>
+      </div>
+      <div class="nav-item" data-page="training">
+        <span class="icon">⚡</span>
+        <span>Training</span>
+      </div>
+      <div class="nav-item" data-page="clients">
+        <span class="icon">🏢</span>
+        <span>Data Owners</span>
+        <span class="nav-badge green" id="nav-client-count">6</span>
+      </div>
+
+      <div class="nav-section-label">MLOps</div>
+      <div class="nav-item" data-page="registry">
+        <span class="icon">📦</span>
+        <span>Model Registry</span>
+      </div>
+      <div class="nav-item" data-page="deploy">
+        <span class="icon">🚀</span>
+        <span>Deployment</span>
+      </div>
+
+      <div class="nav-section-label">Security</div>
+      <div class="nav-item" data-page="privacy">
+        <span class="icon">🔒</span>
+        <span>Privacy Center</span>
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="status-indicator">
+        <div class="status-dot idle" id="ws-dot"></div>
+        <span id="ws-status">Connecting…</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ══════════════════════ MAIN ════════════════════════════ -->
+  <main class="main">
+
+    <!-- Header -->
+    <header class="header">
+      <div>
+        <div class="header-title" id="header-title">Overview Dashboard</div>
+        <div class="header-subtitle" id="header-sub">Real-time federated learning metrics</div>
+      </div>
+      <div class="header-actions">
+        <div class="header-stat">
+          <div class="header-stat-val" id="h-round">0</div>
+          <div class="header-stat-lbl">ROUND</div>
+        </div>
+        <div class="header-stat">
+          <div class="header-stat-val" id="h-accuracy">—</div>
+          <div class="header-stat-lbl">ACCURACY</div>
+        </div>
+        <div class="header-stat">
+          <div class="header-stat-val" id="h-clients">—</div>
+          <div class="header-stat-lbl">CLIENTS</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="loadDashboard()" title="Refresh">↻ Refresh</button>
+      </div>
+    </header>
+
+    <!-- ════ PAGE: DASHBOARD ════ -->
+    <section class="page active" id="page-dashboard">
+      <div class="page-title">Overview Dashboard</div>
+      <div class="page-sub">Global federated model status, training progress, and real-time metrics</div>
+
+      <!-- Metric row -->
+      <div class="grid-4" style="margin-bottom:20px">
+        <div class="card metric-card blue">
+          <div class="card-header">
+            <div class="card-title">Global Accuracy</div>
+            <div class="card-icon blue">🎯</div>
+          </div>
+          <div class="card-value" id="m-accuracy" style="color:var(--accent-cyan)">—</div>
+          <div class="card-meta" id="m-best-acc">Best: —</div>
+        </div>
+
+        <div class="card metric-card green">
+          <div class="card-header">
+            <div class="card-title">Training Round</div>
+            <div class="card-icon green">🔄</div>
+          </div>
+          <div class="card-value" id="m-round" style="color:var(--accent-green)">0</div>
+          <div class="card-meta" id="m-max-round">of 20 rounds</div>
+        </div>
+
+        <div class="card metric-card purple">
+          <div class="card-header">
+            <div class="card-title">Active Clients</div>
+            <div class="card-icon purple">🏢</div>
+          </div>
+          <div class="card-value" id="m-clients" style="color:var(--accent-purple)">6</div>
+          <div class="card-meta" id="m-samples">Total samples: —</div>
+        </div>
+
+        <div class="card metric-card orange">
+          <div class="card-header">
+            <div class="card-title">Model Parameters</div>
+            <div class="card-icon orange">🧠</div>
+          </div>
+          <div class="card-value" id="m-params" style="color:var(--accent-yellow)">—</div>
+          <div class="card-meta" id="current-version">v—</div>
+        </div>
+      </div>
+
+      <!-- Progress bar -->
+      <div class="card" style="margin-bottom:20px;padding:16px 20px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+          <div style="font-size:12px;font-weight:600;color:var(--text-secondary)">Training Progress</div>
+          <div style="font-size:11px;color:var(--text-muted)" id="progress-label">0 / 20 rounds</div>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-bar" id="round-progress" style="width:0%"></div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <button class="btn btn-success" id="btn-start" onclick="startTraining()">▶ Start Training</button>
+          <button class="btn btn-warning" id="btn-pause" onclick="pauseTraining()" disabled>⏸ Pause</button>
+          <button class="btn btn-cyan"    id="btn-resume" onclick="resumeTraining()" style="display:none">▶ Resume</button>
+          <button class="btn btn-danger"  id="btn-stop" onclick="stopTraining()" disabled>⏹ Stop</button>
+          <button class="btn btn-ghost"   id="btn-step" onclick="runSingleRound()">⏭ Step Round</button>
+          <span class="sep"></span>
+          <button class="btn btn-ghost" onclick="resetPlatform()" style="color:var(--accent-red)">⟲ Reset</button>
+        </div>
+      </div>
+
+      <!-- Charts row 1 -->
+      <div class="grid-2" style="margin-bottom:20px">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Global Accuracy History</div>
+            <span class="tag tag-cyan" style="font-size:10px">Live</span>
+          </div>
+          <div class="chart-wrap" style="height:220px">
+            <canvas id="chart-accuracy"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Global Loss History</div>
+          </div>
+          <div class="chart-wrap" style="height:220px">
+            <canvas id="chart-loss"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts row 2 + event log -->
+      <div class="grid-2" style="margin-bottom:20px">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Client Data Distribution</div>
+          </div>
+          <div class="chart-wrap" style="height:240px">
+            <canvas id="chart-clients"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Model Divergence per Round</div>
+          </div>
+          <div class="chart-wrap" style="height:240px">
+            <canvas id="chart-divergence"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom row: Model Architecture + Event Log -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Global Model Architecture</div>
+            <span class="tag tag-purple">MLP</span>
+          </div>
+          <div id="arch-viz" class="arch-viz" style="min-height:100px"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
+            <div class="client-stat"><div class="client-stat-lbl">Aggregation Algo</div><div class="client-stat-val" style="font-size:13px" id="algo-display">FedAvg</div></div>
+            <div class="client-stat"><div class="client-stat-lbl">Comm. Cost</div><div class="client-stat-val" style="font-size:13px" id="comm-cost">0 MB</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Activity Log</div>
+            <button class="btn btn-ghost btn-sm" onclick="loadDashboard()">↻</button>
+          </div>
+          <div class="event-log" id="event-log">
+            <div class="empty-state">
+              <div class="empty-icon">📋</div>
+              <div class="empty-text">No events yet</div>
+              <div class="empty-sub">Start training to see activity</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Client Summary -->
+      <div style="margin-top:20px">
+        <div class="card-title" style="margin-bottom:12px;font-size:12px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.06em">Data Owner Node Status</div>
+        <div class="grid-auto" id="client-summary-grid"></div>
+      </div>
+    </section>
+
+    <!-- ════ PAGE: TRAINING ════ -->
+    <section class="page" id="page-training">
+      <div class="page-title">Training Control</div>
+      <div class="page-sub">Configure federated learning hyperparameters and manage training rounds</div>
+
+      <div class="grid-2">
+        <!-- Configuration -->
+        <div class="card">
+          <div class="card-title" style="margin-bottom:18px">Training Configuration</div>
+
+          <div class="form-group">
+            <label class="form-label">Aggregation Algorithm</label>
+            <select id="cfg-algo" style="width:100%">
+              <option value="fedavg">FedAvg — Federated Averaging (McMahan et al.)</option>
+              <option value="fedprox">FedProx — Proximal Term Regularization</option>
+              <option value="scaffold">SCAFFOLD — Stochastic Controlled Averaging</option>
+            </select>
+            <div class="form-hint">Algorithm used to aggregate client model updates each round.</div>
+          </div>
+
+          <div class="form-group">
+            <div class="form-row">
+              <label class="form-label" style="margin:0">Client Participation Fraction</label>
+              <span class="form-val" id="cfg-fraction-val">100%</span>
+            </div>
+            <input type="range" id="cfg-fraction" min="0.2" max="1" step="0.1" value="1"
+              oninput="onFractionChange(this.value)"/>
+            <div class="form-hint">Fraction of active clients selected per round.</div>
+          </div>
+
+          <div class="form-group">
+            <div class="form-row">
+              <label class="form-label" style="margin:0">Max Rounds</label>
+              <span class="form-val" id="cfg-rounds-val">20</span>
+            </div>
+            <input type="range" id="cfg-max-rounds" min="5" max="50" step="5" value="20"
+              oninput="onRoundsChange(this.value); setEl('cfg-rounds-val', this.value)"/>
+          </div>
+
+          <div class="form-group">
+            <div class="form-row">
+              <label class="form-label" style="margin:0">Round Interval (seconds)</label>
+              <span class="form-val" id="cfg-delay-val">1.5s</span>
+            </div>
+            <input type="range" id="cfg-delay" min="0.5" max="5" step="0.5" value="1.5"
+              oninput="onDelayChange(this.value)"/>
+          </div>
+
+          <div class="sep-h"></div>
+
+          <div class="form-group">
+            <label class="form-label">Differential Privacy (ε per Round)</label>
+            <div class="form-row">
+              <input type="range" id="cfg-epsilon" min="0.1" max="10" step="0.1" value="1.0"
+                oninput="onEpsilonChange(this.value)" style="flex:1"/>
+              <span class="form-val" id="cfg-epsilon-val">1.0</span>
+            </div>
+            <div class="form-hint">Lower ε = stronger privacy, more noise. Recommended: ε ∈ [0.1, 1.0].</div>
+          </div>
+
+          <div class="form-group">
+            <div class="form-row" style="justify-content:space-between">
+              <div>
+                <label class="form-label" style="margin:0">Enable Differential Privacy</label>
+                <div class="form-hint">Adds calibrated Gaussian noise to client updates.</div>
+              </div>
+              <label class="toggle"><input type="checkbox" id="cfg-privacy" checked><span class="toggle-slider"></span></label>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="form-row" style="justify-content:space-between">
+              <div>
+                <label class="form-label" style="margin:0">Byzantine Fault Detection</label>
+                <div class="form-hint">Detect and exclude anomalous client updates.</div>
+              </div>
+              <label class="toggle"><input type="checkbox" id="cfg-byzantine" checked><span class="toggle-slider"></span></label>
+            </div>
+          </div>
+
+          <button class="btn btn-primary" onclick="saveConfig()" style="width:100%;margin-top:4px">
+            💾 Save Configuration
+          </button>
+        </div>
+
+        <!-- Training Status + Controls -->
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <div class="card">
+            <div class="card-title" style="margin-bottom:16px">Training Controls</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px">
+              <button class="btn btn-success btn-lg" id="btn-start2" onclick="startTraining()">▶ Start</button>
+              <button class="btn btn-danger  btn-lg" id="btn-stop2"  onclick="stopTraining()">⏹ Stop</button>
+              <button class="btn btn-warning btn-lg" id="btn-pause2" onclick="pauseTraining()">⏸ Pause</button>
+              <button class="btn btn-cyan    btn-lg" id="btn-step2"  onclick="runSingleRound()">⏭ Step</button>
+            </div>
+            <div style="margin-bottom:10px;font-size:12px;color:var(--text-secondary)">Training Progress</div>
+            <div class="progress-wrap" style="margin-bottom:8px">
+              <div class="progress-bar" id="train-progress2" style="width:0%"></div>
+            </div>
+            <div style="font-size:11px;color:var(--text-muted);text-align:right" id="train-progress-label">0 / 20</div>
+          </div>
+
+          <!-- Algorithm Info -->
+          <div class="card">
+            <div class="card-title" style="margin-bottom:14px">Algorithms Overview</div>
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div style="padding:12px;background:var(--bg-glass);border-radius:var(--radius-sm);border:1px solid var(--border)">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+                  <span class="tag tag-blue">FedAvg</span>
+                  <span style="font-size:11px;color:var(--text-muted)">McMahan et al., 2017</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-secondary)">Weighted average of client weights by local dataset size. The gold standard for federated learning.</div>
+              </div>
+              <div style="padding:12px;background:var(--bg-glass);border-radius:var(--radius-sm);border:1px solid var(--border)">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+                  <span class="tag tag-purple">FedProx</span>
+                  <span style="font-size:11px;color:var(--text-muted)">Li et al., 2020</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-secondary)">Adds a proximal term to handle heterogeneous data distributions (non-IID). Better for diverse clients.</div>
+              </div>
+              <div style="padding:12px;background:var(--bg-glass);border-radius:var(--radius-sm);border:1px solid var(--border)">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+                  <span class="tag tag-green">SCAFFOLD</span>
+                  <span style="font-size:11px;color:var(--text-muted)">Karimireddy et al., 2019</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-secondary)">Variance reduction via control variates. Reduces client drift in non-IID settings.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Inference Tester -->
+          <div class="card">
+            <div class="card-title" style="margin-bottom:12px">Live Inference Test</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:12px">Send random feature vector to the global model for real-time inference.</div>
+            <button class="btn btn-primary" onclick="runInference()" style="width:100%">🔮 Run Inference</button>
+            <div id="inference-output"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ════ PAGE: CLIENTS ════ -->
+    <section class="page" id="page-clients">
+      <div class="page-title">Data Owners</div>
+      <div class="page-sub">Manage federated clients — each holds private local data and trains independently without sharing raw data</div>
+
+      <!-- Privacy guarantee notice -->
+      <div style="background:rgba(52,211,153,0.07);border:1px solid rgba(52,211,153,0.2);border-radius:var(--radius);padding:14px 18px;margin-bottom:20px;display:flex;align-items:center;gap:12px">
+        <span style="font-size:22px">🔒</span>
+        <div>
+          <div style="font-size:13px;font-weight:600;color:var(--accent-green)">Data never leaves client boundaries</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:2px">Each Data Owner trains locally on private data. Only model weights (with differential privacy noise) are shared with the aggregation server.</div>
+        </div>
+      </div>
+
+      <div class="grid-auto" id="client-full-grid"></div>
+
+      <div style="margin-top:24px">
+        <div class="card">
+          <div class="card-title" style="margin-bottom:16px">Non-IID Data Distribution</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-bottom:12px">Each client holds data with a different class distribution, simulating real-world heterogeneous (non-IID) federated scenarios.</div>
+          <div id="client-iid-info" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ════ PAGE: REGISTRY ════ -->
+    <section class="page" id="page-registry">
+      <div class="page-title">Model Registry</div>
+      <div class="page-sub">All trained global model versions with metrics, deployment status, and lineage</div>
+
+      <div class="grid-4" style="margin-bottom:20px">
+        <div class="card metric-card blue">
+          <div class="card-title">Total Versions</div>
+          <div class="card-value" id="reg-total" style="color:var(--accent-cyan)">0</div>
+        </div>
+        <div class="card metric-card green">
+          <div class="card-title">Best Accuracy</div>
+          <div class="card-value" id="reg-best-acc" style="color:var(--accent-green)">—</div>
+          <div class="card-meta" id="reg-best-ver">—</div>
+        </div>
+        <div class="card metric-card purple">
+          <div class="card-title">Total Rounds</div>
+          <div class="card-value" id="reg-rounds" style="color:var(--accent-purple)">0</div>
+        </div>
+        <div class="card metric-card orange">
+          <div class="card-title">Current Version</div>
+          <div class="card-value" id="reg-current" style="font-size:16px;color:var(--accent-yellow)">—</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header">
+          <div class="card-title">All Versions</div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <select id="deploy-env-select" style="font-size:11px;padding:4px 8px">
+              <option>Production</option>
+              <option>Staging</option>
+              <option>Edge</option>
+              <option>Research</option>
+            </select>
+            <button class="btn btn-success btn-sm" onclick="deployBest()">🚀 Deploy Best</button>
+            <button class="btn btn-ghost btn-sm" onclick="refreshRegistry()">↻</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Version ID</th>
+                <th>Round</th>
+                <th>Accuracy</th>
+                <th>Loss</th>
+                <th>Algorithm</th>
+                <th>Deployed</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="versions-tbody">
+              <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:30px">No versions yet — start training to create model snapshots.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ════ PAGE: PRIVACY ════ -->
+    <section class="page" id="page-privacy">
+      <div class="page-title">Privacy Center</div>
+      <div class="page-sub">Differential privacy accounting, noise calibration, and per-client privacy budget tracking</div>
+
+      <div class="grid-2" style="margin-bottom:20px">
+        <!-- Global Privacy Config -->
+        <div class="card">
+          <div class="card-title" style="margin-bottom:16px">Global Privacy Configuration</div>
+          <div class="privacy-gauge-wrap">
+            <div class="gauge-ring" id="privacy-gauge">
+              <!-- Rendered by JS -->
+            </div>
+            <div style="text-align:center">
+              <div style="font-size:12px;color:var(--text-muted)">Privacy Level</div>
+              <div id="privacy-level" class="privacy-badge moderate" style="margin-top:6px">Moderate</div>
+            </div>
+          </div>
+          <div class="sep-h"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <div class="client-stat">
+              <div class="client-stat-lbl">ε (Epsilon)</div>
+              <div class="client-stat-val" id="privacy-epsilon">1.0</div>
+            </div>
+            <div class="client-stat">
+              <div class="client-stat-lbl">δ (Delta)</div>
+              <div class="client-stat-val" style="font-size:12px" id="privacy-delta">1e-5</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- DP Explainer -->
+        <div class="card">
+          <div class="card-title" style="margin-bottom:14px">Privacy Guarantee Explainer</div>
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <div style="padding:12px;background:var(--bg-glass);border-radius:var(--radius-sm);border:1px solid var(--border)">
+              <div style="font-size:12px;font-weight:600;color:var(--accent-cyan);margin-bottom:6px">🔬 Gaussian Mechanism</div>
+              <div style="font-size:11px;color:var(--text-secondary)">Calibrated Gaussian noise <em>σ = Δf·√(2ln(1.25/δ)) / ε</em> is added to model weights before sharing, ensuring (ε, δ)-differential privacy.</div>
+            </div>
+            <div style="padding:12px;background:var(--bg-glass);border-radius:var(--radius-sm);border:1px solid var(--border)">
+              <div style="font-size:12px;font-weight:600;color:var(--accent-purple);margin-bottom:6px">✂️ Gradient Clipping</div>
+              <div style="font-size:11px;color:var(--text-secondary)">L2 norm clipping (C=1.0) bounds gradient sensitivity before noise injection, following the DP-SGD framework (Abadi et al., 2016).</div>
+            </div>
+            <div style="padding:12px;background:var(--bg-glass);border-radius:var(--radius-sm);border:1px solid var(--border)">
+              <div style="font-size:12px;font-weight:600;color:var(--accent-green);margin-bottom:6px">🔐 Secure Aggregation</div>
+              <div style="font-size:11px;color:var(--text-secondary)">Simulated cryptographic masking ensures the server learns only the aggregate model update, never individual client contributions.</div>
+            </div>
+            <div style="padding:12px;background:var(--bg-glass);border-radius:var(--radius-sm);border:1px solid var(--border)">
+              <div style="font-size:12px;font-weight:600;color:var(--accent-yellow);margin-bottom:6px">📊 Privacy Composition</div>
+              <div style="font-size:11px;color:var(--text-secondary)">Sequential composition: total ε accumulates across training rounds. The platform tracks and alerts when budget nears exhaustion.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Per-client table -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Per-Client Privacy Budget</div>
+          <button class="btn btn-ghost btn-sm" onclick="refreshPrivacy()">↻ Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Client</th>
+                <th>Sector</th>
+                <th>ε per Round</th>
+                <th>Noise σ</th>
+                <th>Consumed ε</th>
+                <th>Rounds</th>
+                <th>Budget Used</th>
+                <th>Privacy Level</th>
+              </tr>
+            </thead>
+            <tbody id="privacy-tbody">
+              <tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:20px">Loading privacy data…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ════ PAGE: DEPLOY ════ -->
+    <section class="page" id="page-deploy">
+      <div class="page-title">Deployment</div>
+      <div class="page-sub">Deploy versioned global models to environments — Production, Staging, Edge, Research</div>
+
+      <!-- Deployment environments -->
+      <div class="grid-2" style="margin-bottom:20px" id="env-grid"></div>
+
+      <!-- Deployment pipeline diagram -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-title" style="margin-bottom:16px">MLOps Deployment Pipeline</div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:0;flex-wrap:wrap;padding:8px 0">
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+            <div style="width:52px;height:52px;border-radius:12px;background:rgba(99,179,237,0.12);border:1px solid rgba(99,179,237,0.3);display:flex;align-items:center;justify-content:center;font-size:24px">🏢</div>
+            <div style="font-size:10px;color:var(--text-muted);text-align:center">Data Owners<br/>Local Train</div>
+          </div>
+          <div style="flex:1;min-width:24px;height:2px;background:linear-gradient(90deg,rgba(99,179,237,0.3),rgba(167,139,250,0.3));margin:0 8px"></div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+            <div style="width:52px;height:52px;border-radius:12px;background:rgba(167,139,250,0.12);border:1px solid rgba(167,139,250,0.3);display:flex;align-items:center;justify-content:center;font-size:24px">🔗</div>
+            <div style="font-size:10px;color:var(--text-muted);text-align:center">FL Server<br/>Aggregate</div>
+          </div>
+          <div style="flex:1;min-width:24px;height:2px;background:linear-gradient(90deg,rgba(167,139,250,0.3),rgba(52,211,153,0.3));margin:0 8px"></div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+            <div style="width:52px;height:52px;border-radius:12px;background:rgba(52,211,153,0.12);border:1px solid rgba(52,211,153,0.3);display:flex;align-items:center;justify-content:center;font-size:24px">📦</div>
+            <div style="font-size:10px;color:var(--text-muted);text-align:center">Model<br/>Registry</div>
+          </div>
+          <div style="flex:1;min-width:24px;height:2px;background:linear-gradient(90deg,rgba(52,211,153,0.3),rgba(251,191,36,0.3));margin:0 8px"></div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+            <div style="width:52px;height:52px;border-radius:12px;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.3);display:flex;align-items:center;justify-content:center;font-size:24px">🧪</div>
+            <div style="font-size:10px;color:var(--text-muted);text-align:center">Staging<br/>Validate</div>
+          </div>
+          <div style="flex:1;min-width:24px;height:2px;background:linear-gradient(90deg,rgba(251,191,36,0.3),rgba(248,113,113,0.3));margin:0 8px"></div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+            <div style="width:52px;height:52px;border-radius:12px;background:rgba(248,113,113,0.12);border:1px solid rgba(248,113,113,0.3);display:flex;align-items:center;justify-content:center;font-size:24px">🚀</div>
+            <div style="font-size:10px;color:var(--text-muted);text-align:center">Production<br/>Deploy</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Inference endpoint card -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Live Inference Endpoint</div>
+          <span class="tag tag-green">● Active</span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:14px">
+          <div class="client-stat">
+            <div class="client-stat-lbl">Endpoint</div>
+            <div style="font-family:var(--font-mono);font-size:12px;color:var(--accent-cyan)">POST /api/predict</div>
+          </div>
+          <div class="client-stat">
+            <div class="client-stat-lbl">Input</div>
+            <div style="font-family:var(--font-mono);font-size:12px">20-dim float vector</div>
+          </div>
+          <div class="client-stat">
+            <div class="client-stat-lbl">Output</div>
+            <div style="font-family:var(--font-mono);font-size:12px">Class + Confidence</div>
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="runInference()" style="margin-bottom:12px">🔮 Test Inference</button>
+        <div id="inference-output-deploy"></div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+  // Wire inference output for deploy page
+  const origRunInference = runInference;
+</script>
+<script src="/static/js/app.js"></script>
+<script>
+  // Additional init for detail pages
+  document.addEventListener("DOMContentLoaded", () => {
+
+    // Full client grid (clients page)
+    async function loadClientPage() {
+      const data = await api("/api/dashboard");
+      const grid = document.getElementById("client-full-grid");
+      if (!grid || !data) return;
+      grid.innerHTML = data.clients.list.map(c => `
+        <div class="client-card ${c.active ? "" : "inactive"}" style="--client-color:${c.color}">
+          <div class="client-header">
+            <span class="client-icon">${c.icon}</span>
+            <div>
+              <div class="client-name">${c.name}</div>
+              <div class="client-sector">${c.description || c.sector}</div>
+            </div>
+            <label class="toggle client-toggle">
+              <input type="checkbox" ${c.active ? "checked" : ""}
+                onchange="toggleClient('${c.client_id}', this); setTimeout(loadClientPage, 600)">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="client-stats">
+            <div class="client-stat"><div class="client-stat-lbl">Samples</div><div class="client-stat-val">${fmtNum(c.num_samples)}</div></div>
+            <div class="client-stat"><div class="client-stat-lbl">Rounds Trained</div><div class="client-stat-val">${c.total_rounds}</div></div>
+            <div class="client-stat"><div class="client-stat-lbl">Local Accuracy</div><div class="client-stat-val">${c.last_accuracy !== null ? (c.last_accuracy*100).toFixed(1)+"%" : "—"}</div></div>
+            <div class="client-stat"><div class="client-stat-lbl">Compute Time</div><div class="client-stat-val">${c.total_compute_time}s</div></div>
+          </div>
+          <div class="client-privacy">
+            ${c.privacy_enabled
+              ? `<span class="privacy-badge ${getPrivacyClass(c.privacy_report)}">🔒 DP: ε=${c.privacy_report?.epsilon_per_round ?? "?"}, σ=${c.privacy_report?.sigma ?? "?"}</span>`
+              : `<span class="privacy-badge disabled">🔓 No Differential Privacy</span>`}
+            <span style="margin-left:auto;font-family:var(--font-mono);font-size:10px;color:var(--text-muted)">${c.client_id}</span>
+          </div>
+        </div>
+      `).join("");
+
+      // IID info
+      const iidDiv = document.getElementById("client-iid-info");
+      if (iidDiv) {
+        iidDiv.innerHTML = data.clients.list.map(c => `
+          <div style="background:var(--bg-glass);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;border-left:3px solid ${c.color}">
+            <div style="font-size:11px;font-weight:600;margin-bottom:4px">${c.icon} ${c.name}</div>
+            <div style="font-size:10px;color:var(--text-muted)">${c.sector} — biased class dist.</div>
+            <div style="font-size:10px;color:var(--text-muted);margin-top:4px">${fmtNum(c.num_samples)} samples</div>
+          </div>
+        `).join("");
+      }
+    }
+
+    // Override navigate to load client page
+    const origNavigate = navigate;
+    window.navigate = function(page) {
+      origNavigate(page);
+      if (page === "clients") loadClientPage();
+    };
+
+    // Deploy page inference output redirect
+    window.runInference = async function() {
+      const num_features = 20;
+      const features = Array.from({ length: num_features }, () => (Math.random() * 4 - 2));
+      const result = await api("/api/predict", "POST", { features });
+      const targets = ["inference-output", "inference-output-deploy"];
+      const html = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
+          <div class="client-stat"><div class="client-stat-lbl">Predicted Class</div><div class="client-stat-val" style="color:var(--accent-cyan)">${result.predicted_class}</div></div>
+          <div class="client-stat"><div class="client-stat-lbl">Confidence</div><div class="client-stat-val" style="color:var(--accent-green)">${(result.confidence * 100).toFixed(1)}%</div></div>
+        </div>
+        <div style="margin-top:10px">
+          <div class="form-label" style="margin-bottom:6px">Class Probabilities</div>
+          ${result.probabilities.map((p, i) => `
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+              <span style="font-size:10px;color:var(--text-muted);width:20px">C${i}</span>
+              <div class="progress-wrap" style="flex:1;height:5px">
+                <div class="progress-bar" style="width:${(p * 100).toFixed(1)}%;animation:none;background:var(--grad-cyan)"></div>
+              </div>
+              <span style="font-size:10px;width:38px;text-align:right">${(p * 100).toFixed(1)}%</span>
+            </div>
+          `).join("")}
+        </div>
+        <div style="margin-top:8px;font-size:10px;color:var(--text-muted)">Model: ${result.model_version || "untrained"}</div>
+      `;
+      targets.forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = html; });
+    };
+  });
+</script>
+</body>
+</html>
